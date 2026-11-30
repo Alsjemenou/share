@@ -122,6 +122,20 @@ function migrate(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_evenement_eigenaar ON evenement(eigenaar_id);
   `)
 
+  // Feestje gedeeld met een helper (bestaand account): die mag de foto's bekijken
+  // en verzamelen, maar niet het feestje beheren/verwijderen (dat blijft de eigenaar).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS evenement_deel (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      evenement_id INTEGER NOT NULL REFERENCES evenement(id) ON DELETE CASCADE,
+      gebruiker_id INTEGER NOT NULL REFERENCES gebruiker(id) ON DELETE CASCADE,
+      gedeeld_door INTEGER REFERENCES gebruiker(id) ON DELETE SET NULL,
+      created_at TEXT DEFAULT (datetime('now')),
+      UNIQUE(evenement_id, gebruiker_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_evenementdeel_gebruiker ON evenement_deel(gebruiker_id);
+  `)
+
   // ── Bestanden ────────────────────────────────────────────────────────────────
   // Fysiek op schijf in data/bestanden/<eigenaar_id>/<opgeslagen_naam>.
   db.exec(`

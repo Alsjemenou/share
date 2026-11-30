@@ -2,21 +2,17 @@ import { NextRequest, NextResponse } from 'next/server'
 import fs from 'fs'
 import path from 'path'
 import { getDb, BESTAND_DIR } from '@/lib/db'
-import { huidigeGebruiker, nietIngelogd, type Gebruiker } from '@/lib/auth'
+import { huidigeGebruiker, nietIngelogd } from '@/lib/auth'
+import { magEvenementZien, magEvenementBeheren } from '@/lib/deel'
 
 export const runtime = 'nodejs'
 
-function haalEigen(g: Gebruiker, id: number) {
-  const db = getDb()
-  return db.prepare('SELECT * FROM evenement WHERE id = ? AND eigenaar_id = ?').get(id, g.id) as { id: number } | undefined
-}
-
-// Detail + gasten (met foto-aantal per gast) voor de host.
+// Detail + gasten (met foto-aantal per gast) voor host of helper.
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const g = await huidigeGebruiker()
   if (!g || g.is_gast) return nietIngelogd()
   const { id } = await params
-  if (!haalEigen(g, Number(id))) return NextResponse.json({ error: 'Niet gevonden' }, { status: 404 })
+  if (!magEvenementZien(g, Number(id))) return NextResponse.json({ error: 'Niet gevonden' }, { status: 404 })
   const db = getDb()
   const ev = db.prepare('SELECT id, naam, token, actief, created_at FROM evenement WHERE id = ?').get(Number(id))
   const gasten = db.prepare(`
@@ -27,12 +23,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   return NextResponse.json({ evenement: ev, gasten })
 }
 
-// Naam of actief-status aanpassen.
+// Naam of actief-status aanpassen (alleen eigenaar/beheerder).
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const g = await huidigeGebruiker()
   if (!g || g.is_gast) return nietIngelogd()
   const { id } = await params
-  if (!haalEigen(g, Number(id))) return NextResponse.json({ error: 'Niet gevonden' }, { status: 404 })
+  if (!magEvenementBeheren(g, Number(id))) return NextResponse.json({ error: 'Niet gevonden' }, { status: 404 })
   const { naam, actief } = await req.json()
   const db = getDb()
   if (naam !== undefined) db.prepare('UPDATE evenement SET naam = ? WHERE id = ?').run(String(naam).trim(), Number(id))
@@ -40,12 +36,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   return NextResponse.json({ ok: true })
 }
 
-// Feestje verwijderen: alle gast-accounts + hun foto's (DB en schijf) gaan mee.
+// Feestje verwijderen (alleen eigenaar/beheerder): alle gast-accounts + hun foto's mee.
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const g = await huidigeGebruiker()
   if (!g || g.is_gast) return nietIngelogd()
   const { id } = await params
-  if (!haalEigen(g, Number(id))) return NextResponse.json({ error: 'Niet gevonden' }, { status: 404 })
+  if (!magEvenementBeheren(g, Number(id))) return NextResponse.json({ error: 'Niet gevonden' }, { status: 404 })
   const db = getDb()
   const gasten = db.prepare('SELECT id FROM gebruiker WHERE evenement_id = ?').all(Number(id)) as { id: number }[]
   for (const gast of gasten) {

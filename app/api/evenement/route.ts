@@ -11,14 +11,23 @@ export async function GET() {
   const g = await huidigeGebruiker()
   if (!g || g.is_gast) return nietIngelogd()
   const db = getDb()
+  // Eigen feestjes + feestjes die als helper met mij gedeeld zijn.
   const rijen = db.prepare(`
-    SELECT e.id, e.naam, e.token, e.actief, e.created_at,
+    SELECT e.id, e.naam, e.token, e.actief, e.created_at, e.eigenaar_id,
+           (SELECT weergavenaam FROM gebruiker WHERE id = e.eigenaar_id) AS eigenaar_naam,
            (SELECT COUNT(*) FROM gebruiker u WHERE u.evenement_id = e.id) AS aantal_gasten,
            (SELECT COUNT(*) FROM bestand b WHERE b.eigenaar_id IN (SELECT id FROM gebruiker WHERE evenement_id = e.id)) AS aantal_fotos
-    FROM evenement e WHERE e.eigenaar_id = ? ORDER BY e.created_at DESC
-  `).all(g.id) as Record<string, unknown>[]
+    FROM evenement e
+    WHERE e.eigenaar_id = @me OR e.id IN (SELECT evenement_id FROM evenement_deel WHERE gebruiker_id = @me)
+    ORDER BY e.created_at DESC
+  `).all({ me: g.id }) as (Record<string, unknown> & { eigenaar_id: number })[]
   // Publieke URL (werkt ook op telefoons van gasten) als die geconfigureerd is.
-  const evenementen = rijen.map(e => ({ ...e, url: appUrl(`/feest/${e.token}`) }))
+  const evenementen = rijen.map(e => ({
+    ...e,
+    url: appUrl(`/feest/${e.token}`),
+    gedeeld: e.eigenaar_id !== g.id,
+    mag_beheren: e.eigenaar_id === g.id || !!g.is_admin,
+  }))
   return NextResponse.json({ evenementen, publiek_ingesteld: !!process.env.SHARE_PUBLIC_URL })
 }
 

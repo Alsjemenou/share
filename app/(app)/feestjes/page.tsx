@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { formatDatumKort } from '@/lib/format'
 
-type Evenement = { id: number; naam: string; token: string; actief: number; created_at: string; aantal_gasten: number; aantal_fotos: number; url: string }
+type Evenement = { id: number; naam: string; token: string; actief: number; created_at: string; aantal_gasten: number; aantal_fotos: number; url: string; gedeeld: boolean; mag_beheren: boolean; eigenaar_naam: string }
 type Gast = { id: number; weergavenaam: string; created_at: string; aantal_fotos: number }
 type Foto = { id: number; originele_naam: string; mime: string; grootte: number; gast_id: number; gast: string }
 
@@ -14,6 +14,7 @@ export default function FeestjesPage() {
   const [bezig, setBezig] = useState(false)
   const [open, setOpen] = useState<number | null>(null)
   const [galerij, setGalerij] = useState<number | null>(null)
+  const [helpers, setHelpers] = useState<number | null>(null)
 
   const laad = useCallback(async () => {
     const r = await fetch('/api/evenement')
@@ -58,19 +59,25 @@ export default function FeestjesPage() {
               <div key={ev.id} className="bg-gray-900 border border-gray-800 rounded-2xl p-4">
                 <div className="flex items-center gap-3 flex-wrap">
                   <div className="min-w-0 flex-1">
-                    <div className="font-semibold truncate">{ev.naam} {ev.actief ? '' : <span className="text-xs text-red-400">· gesloten</span>}</div>
+                    <div className="font-semibold truncate">{ev.naam} {ev.actief ? '' : <span className="text-xs text-red-400">· gesloten</span>}
+                      {ev.gedeeld && <span className="ml-2 text-[11px] bg-sky-500/20 text-sky-300 rounded px-1.5 py-0.5">gedeeld door {ev.eigenaar_naam}</span>}
+                    </div>
                     <div className="text-xs text-gray-500">{ev.aantal_gasten} gast{ev.aantal_gasten === 1 ? '' : 'en'} · {ev.aantal_fotos} foto&apos;s · aangemaakt {formatDatumKort(ev.created_at)}</div>
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <button onClick={() => { setOpen(open === ev.id ? null : ev.id); setGalerij(null) }} className="text-xs bg-amber-600 hover:bg-amber-500 text-white rounded-lg px-3 py-1.5 font-medium">Link &amp; QR</button>
-                    <button onClick={() => { setGalerij(galerij === ev.id ? null : ev.id); setOpen(null) }} className="text-xs bg-amber-600 hover:bg-amber-500 text-white rounded-lg px-3 py-1.5 font-medium">📷 Foto&apos;s bekijken</button>
+                    <button onClick={() => { setOpen(open === ev.id ? null : ev.id); setGalerij(null); setHelpers(null) }} className="text-xs bg-amber-600 hover:bg-amber-500 text-white rounded-lg px-3 py-1.5 font-medium">Link &amp; QR</button>
+                    <button onClick={() => { setGalerij(galerij === ev.id ? null : ev.id); setOpen(null); setHelpers(null) }} className="text-xs bg-amber-600 hover:bg-amber-500 text-white rounded-lg px-3 py-1.5 font-medium">📷 Foto&apos;s bekijken</button>
                     <a href={`/api/evenement/${ev.id}/zip`} className="text-xs bg-gray-800 hover:bg-gray-700 rounded-lg px-3 py-1.5 font-medium" title="Alle foto's als zip">⬇️ Verzamel alles</a>
-                    <button onClick={() => toggle(ev)} className="text-xs bg-gray-800 hover:bg-gray-700 rounded-lg px-3 py-1.5 font-medium">{ev.actief ? 'Sluiten' : 'Openen'}</button>
-                    <button onClick={() => wis(ev)} className="text-xs bg-gray-800 hover:bg-red-900/50 hover:text-red-300 rounded-lg px-3 py-1.5 font-medium">Verwijder</button>
+                    {ev.mag_beheren && <>
+                      <button onClick={() => { setHelpers(helpers === ev.id ? null : ev.id); setOpen(null); setGalerij(null) }} className="text-xs bg-gray-800 hover:bg-gray-700 rounded-lg px-3 py-1.5 font-medium">👥 Helpers</button>
+                      <button onClick={() => toggle(ev)} className="text-xs bg-gray-800 hover:bg-gray-700 rounded-lg px-3 py-1.5 font-medium">{ev.actief ? 'Sluiten' : 'Openen'}</button>
+                      <button onClick={() => wis(ev)} className="text-xs bg-gray-800 hover:bg-red-900/50 hover:text-red-300 rounded-lg px-3 py-1.5 font-medium">Verwijder</button>
+                    </>}
                   </div>
                 </div>
                 {open === ev.id && <Detail ev={ev} />}
                 {galerij === ev.id && <Galerij ev={ev} />}
+                {helpers === ev.id && <Helpers ev={ev} />}
               </div>
             ))}
           </div>
@@ -117,6 +124,56 @@ function Detail({ ev }: { ev: Evenement }) {
             ))}
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+// Helpers beheren: feestje delen met bestaande accounts (eigenaar/beheerder).
+function Helpers({ ev }: { ev: Evenement }) {
+  type Helper = { id: number; gebruiker_id: number; weergavenaam: string; email: string | null }
+  const [helpers, setHelpers] = useState<Helper[]>([])
+  const [ontvanger, setOntvanger] = useState('')
+  const [fout, setFout] = useState('')
+  const [bezig, setBezig] = useState(false)
+
+  const laad = useCallback(async () => {
+    const r = await fetch(`/api/evenement/${ev.id}/deel`)
+    if (r.ok) setHelpers((await r.json()).helpers)
+  }, [ev.id])
+  useEffect(() => { laad() }, [laad])
+
+  async function deel() {
+    if (!ontvanger.trim()) return
+    setBezig(true); setFout('')
+    try {
+      const r = await fetch(`/api/evenement/${ev.id}/deel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ontvanger }) })
+      const d = await r.json()
+      if (!r.ok) { setFout(d.error || 'Kon niet delen'); return }
+      setOntvanger(''); await laad()
+    } finally { setBezig(false) }
+  }
+  async function verwijder(h: Helper) {
+    await fetch(`/api/evenement/${ev.id}/deel`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gebruiker_id: h.gebruiker_id }) })
+    laad()
+  }
+
+  return (
+    <div className="mt-4 pt-4 border-t border-gray-800 space-y-3">
+      <div className="text-sm font-medium">👥 Helpers</div>
+      <p className="text-xs text-gray-500">Deel dit feestje met iemand die een <b>account</b> heeft (maak die eerst aan bij Beheer → Personen). Een helper kan de foto&apos;s bekijken en verzamelen, maar het feestje niet verwijderen of sluiten.</p>
+      <div className="flex gap-2">
+        <input value={ontvanger} onChange={e => setOntvanger(e.target.value)} placeholder="Naam of e-mail van de helper" className="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm" onKeyDown={e => { if (e.key === 'Enter') deel() }} />
+        <button onClick={deel} disabled={bezig || !ontvanger.trim()} className="bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-medium rounded-lg px-4 text-sm">Deel</button>
+      </div>
+      {fout && <div className="text-sm text-red-400">{fout}</div>}
+      <div className="space-y-1">
+        {helpers.length === 0 ? <div className="text-xs text-gray-500">Nog met niemand gedeeld.</div> : helpers.map(h => (
+          <div key={h.id} className="flex items-center justify-between text-sm bg-gray-800/60 rounded-lg px-3 py-1.5">
+            <span className="truncate">👤 {h.weergavenaam}{h.email ? <span className="text-gray-500"> · {h.email}</span> : null}</span>
+            <button onClick={() => verwijder(h)} className="text-xs text-gray-400 hover:text-red-300 underline shrink-0">Intrekken</button>
+          </div>
+        ))}
       </div>
     </div>
   )

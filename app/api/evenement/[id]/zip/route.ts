@@ -5,6 +5,7 @@ import { Readable } from 'stream'
 import archiver from 'archiver'
 import { getDb, BESTAND_DIR, opslagBeschikbaar } from '@/lib/db'
 import { huidigeGebruiker, nietIngelogd } from '@/lib/auth'
+import { magEvenementZien } from '@/lib/deel'
 
 export const runtime = 'nodejs'
 
@@ -14,8 +15,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (!g || g.is_gast) return nietIngelogd()
   if (!opslagBeschikbaar()) return NextResponse.json({ error: 'Opslag tijdelijk niet beschikbaar.' }, { status: 503 })
   const { id } = await params
+  if (!magEvenementZien(g, Number(id))) return NextResponse.json({ error: 'Niet gevonden' }, { status: 404 })
   const db = getDb()
-  const ev = db.prepare('SELECT naam FROM evenement WHERE id = ? AND eigenaar_id = ?').get(Number(id), g.id) as { naam: string } | undefined
+  const ev = db.prepare('SELECT naam FROM evenement WHERE id = ?').get(Number(id)) as { naam: string } | undefined
   if (!ev) return NextResponse.json({ error: 'Niet gevonden' }, { status: 404 })
 
   const rijen = db.prepare(`

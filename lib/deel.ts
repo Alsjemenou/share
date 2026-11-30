@@ -130,6 +130,26 @@ export function magMapUploaden(g: Gebruiker, mapId: number): boolean {
   return !!via
 }
 
+// ── Feestjes-toegang ────────────────────────────────────────────────────────────
+// Mag deze gebruiker dit feestje zien (foto's/galerij/verzamelen)?
+// Eigenaar | beheerder | als helper gedeeld (evenement_deel).
+export function magEvenementZien(g: Gebruiker, evenementId: number): boolean {
+  if (g.is_admin) return true
+  const db = getDb()
+  const ev = db.prepare('SELECT eigenaar_id FROM evenement WHERE id = ?').get(evenementId) as { eigenaar_id: number } | undefined
+  if (!ev) return false
+  if (ev.eigenaar_id === g.id) return true
+  return !!db.prepare('SELECT 1 FROM evenement_deel WHERE evenement_id = ? AND gebruiker_id = ?').get(evenementId, g.id)
+}
+
+// Mag deze gebruiker dit feestje beheren (hernoemen/sluiten/verwijderen/delen)?
+// Alleen de eigenaar of een beheerder.
+export function magEvenementBeheren(g: Gebruiker, evenementId: number): boolean {
+  if (g.is_admin) return true
+  const db = getDb()
+  return !!db.prepare('SELECT 1 FROM evenement WHERE id = ? AND eigenaar_id = ?').get(evenementId, g.id)
+}
+
 // Beheerrecht (delen/hernoemen/verplaatsen/verwijderen): eigenaar of beheerder.
 export function magBestandBeheren(g: Gebruiker, bestandId: number): boolean {
   if (g.is_admin) return true
