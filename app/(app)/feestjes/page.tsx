@@ -5,6 +5,7 @@ import { formatDatumKort } from '@/lib/format'
 
 type Evenement = { id: number; naam: string; token: string; actief: number; created_at: string; aantal_gasten: number; aantal_fotos: number; url: string }
 type Gast = { id: number; weergavenaam: string; created_at: string; aantal_fotos: number }
+type Foto = { id: number; originele_naam: string; mime: string; grootte: number; gast_id: number; gast: string }
 
 export default function FeestjesPage() {
   const [lijst, setLijst] = useState<Evenement[]>([])
@@ -12,6 +13,7 @@ export default function FeestjesPage() {
   const [nieuw, setNieuw] = useState('')
   const [bezig, setBezig] = useState(false)
   const [open, setOpen] = useState<number | null>(null)
+  const [galerij, setGalerij] = useState<number | null>(null)
 
   const laad = useCallback(async () => {
     const r = await fetch('/api/evenement')
@@ -60,13 +62,15 @@ export default function FeestjesPage() {
                     <div className="text-xs text-gray-500">{ev.aantal_gasten} gast{ev.aantal_gasten === 1 ? '' : 'en'} · {ev.aantal_fotos} foto&apos;s · aangemaakt {formatDatumKort(ev.created_at)}</div>
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <button onClick={() => setOpen(open === ev.id ? null : ev.id)} className="text-xs bg-amber-600 hover:bg-amber-500 text-white rounded-lg px-3 py-1.5 font-medium">Link &amp; QR</button>
+                    <button onClick={() => { setOpen(open === ev.id ? null : ev.id); setGalerij(null) }} className="text-xs bg-amber-600 hover:bg-amber-500 text-white rounded-lg px-3 py-1.5 font-medium">Link &amp; QR</button>
+                    <button onClick={() => { setGalerij(galerij === ev.id ? null : ev.id); setOpen(null) }} className="text-xs bg-amber-600 hover:bg-amber-500 text-white rounded-lg px-3 py-1.5 font-medium">📷 Foto&apos;s bekijken</button>
                     <a href={`/api/evenement/${ev.id}/zip`} className="text-xs bg-gray-800 hover:bg-gray-700 rounded-lg px-3 py-1.5 font-medium" title="Alle foto's als zip">⬇️ Verzamel alles</a>
                     <button onClick={() => toggle(ev)} className="text-xs bg-gray-800 hover:bg-gray-700 rounded-lg px-3 py-1.5 font-medium">{ev.actief ? 'Sluiten' : 'Openen'}</button>
                     <button onClick={() => wis(ev)} className="text-xs bg-gray-800 hover:bg-red-900/50 hover:text-red-300 rounded-lg px-3 py-1.5 font-medium">Verwijder</button>
                   </div>
                 </div>
                 {open === ev.id && <Detail ev={ev} />}
+                {galerij === ev.id && <Galerij ev={ev} />}
               </div>
             ))}
           </div>
@@ -114,6 +118,81 @@ function Detail({ ev }: { ev: Evenement }) {
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+// Inline foto-galerij voor de host — bekijken zonder downloaden.
+function Galerij({ ev }: { ev: Evenement }) {
+  const [fotos, setFotos] = useState<Foto[] | null>(null)
+  const [actief, setActief] = useState<number | null>(null) // index in de platte lijst voor de lightbox
+  const src = (fotoId: number) => `/api/evenement/${ev.id}/foto/${fotoId}`
+
+  useEffect(() => {
+    fetch(`/api/evenement/${ev.id}/fotos`).then(r => r.json()).then(d => setFotos(d.fotos || [])).catch(() => setFotos([]))
+  }, [ev.id])
+
+  useEffect(() => {
+    if (actief == null) return
+    const h = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActief(null)
+      else if (e.key === 'ArrowRight') setActief(i => (i == null ? i : Math.min((fotos?.length || 1) - 1, i + 1)))
+      else if (e.key === 'ArrowLeft') setActief(i => (i == null ? i : Math.max(0, i - 1)))
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [actief, fotos])
+
+  if (!fotos) return <div className="mt-4 pt-4 border-t border-gray-800 text-sm text-gray-500">Foto&apos;s laden…</div>
+  if (fotos.length === 0) return <div className="mt-4 pt-4 border-t border-gray-800 text-sm text-gray-500">Nog geen foto&apos;s geüpload.</div>
+
+  // Groeperen per gast (volgorde van de API: op gastnaam).
+  const groepen: { gast: string; items: { foto: Foto; index: number }[] }[] = []
+  fotos.forEach((foto, index) => {
+    const laatste = groepen[groepen.length - 1]
+    if (laatste && laatste.gast === foto.gast) laatste.items.push({ foto, index })
+    else groepen.push({ gast: foto.gast, items: [{ foto, index }] })
+  })
+
+  const huidige = actief != null ? fotos[actief] : null
+
+  return (
+    <div className="mt-4 pt-4 border-t border-gray-800">
+      <div className="text-sm font-medium mb-3">📷 Alle foto&apos;s ({fotos.length})</div>
+      <div className="space-y-4">
+        {groepen.map((grp, gi) => (
+          <div key={gi}>
+            <div className="text-xs text-gray-400 mb-1.5">👤 {grp.gast} · {grp.items.length}</div>
+            <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+              {grp.items.map(({ foto, index }) => (
+                <button key={foto.id} onClick={() => setActief(index)} className="aspect-square bg-gray-800 rounded-lg overflow-hidden group">
+                  {foto.mime.startsWith('image/')
+                    ? <img src={src(foto.id)} alt={foto.originele_naam} loading="lazy" className="w-full h-full object-cover group-hover:opacity-80 transition-opacity" />
+                    : foto.mime.startsWith('video/')
+                      ? <div className="w-full h-full flex items-center justify-center text-2xl">🎬</div>
+                      : <div className="w-full h-full flex items-center justify-center text-2xl">📄</div>}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {huidige && (
+        <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4" onClick={() => setActief(null)}>
+          <button onClick={() => setActief(null)} className="absolute top-3 right-4 text-white/80 hover:text-white text-2xl">✕</button>
+          {actief! > 0 && <button onClick={e => { e.stopPropagation(); setActief(actief! - 1) }} className="absolute left-3 text-white/80 hover:text-white text-4xl px-2">‹</button>}
+          {actief! < fotos.length - 1 && <button onClick={e => { e.stopPropagation(); setActief(actief! + 1) }} className="absolute right-3 text-white/80 hover:text-white text-4xl px-2">›</button>}
+          <div className="max-w-full max-h-full flex flex-col items-center" onClick={e => e.stopPropagation()}>
+            {huidige.mime.startsWith('video/')
+              ? <video src={src(huidige.id)} controls autoPlay className="max-w-full max-h-[80vh] rounded-lg" />
+              : <img src={src(huidige.id)} alt={huidige.originele_naam} className="max-w-full max-h-[80vh] object-contain rounded-lg" />}
+            <div className="mt-2 text-center text-xs text-white/70">👤 {huidige.gast} · {huidige.originele_naam} · {actief! + 1}/{fotos.length}
+              <a href={src(huidige.id)} download className="ml-3 underline hover:text-white">download</a>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
