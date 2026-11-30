@@ -30,9 +30,9 @@ async function postChunk(uploadId: string, offset: number, blob: Blob): Promise<
   return { ok: r.ok, ontvangen: d.ontvangen, status: r.status }
 }
 
-type Props = { onKlaar: () => void; mapId?: number | null; compact?: boolean; toonZone?: boolean }
+type Props = { onKlaar: () => void; mapId?: number | null; compact?: boolean; toonZone?: boolean; accept?: string }
 
-const Uploader = forwardRef<UploaderHandle, Props>(function Uploader({ onKlaar, mapId = null, compact = false, toonZone = true }, ref) {
+const Uploader = forwardRef<UploaderHandle, Props>(function Uploader({ onKlaar, mapId = null, compact = false, toonZone = true, accept }, ref) {
   const [taken, setTaken] = useState<Taak[]>([])
   const [sleep, setSleep] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -170,7 +170,7 @@ const Uploader = forwardRef<UploaderHandle, Props>(function Uploader({ onKlaar, 
         </div>
       )}
 
-      <input ref={inputRef} type="file" multiple className="hidden" onChange={e => { if (e.target.files?.length) voegToe(e.target.files); e.target.value = '' }} />
+      <input ref={inputRef} type="file" multiple {...(accept ? { accept } : {})} className="hidden" onChange={e => { if (e.target.files?.length) voegToe(e.target.files); e.target.value = '' }} />
       <input ref={mapInputRef} type="file" className="hidden" onChange={e => { if (e.target.files?.length) voegMapToe(e.target.files); e.target.value = '' }} />
 
       {taken.length > 0 && (

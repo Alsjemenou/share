@@ -44,7 +44,7 @@ export default function FeestjesPage() {
   return (
     <div className="max-w-3xl mx-auto">
       <h1 className="text-2xl font-bold mb-1">🎉 Feestjes</h1>
-      <p className="text-sm text-gray-500 mb-5">Laat gasten via één link/QR hun foto&apos;s uploaden — zonder account. Iedere gast ziet alleen de eigen foto&apos;s; jij verzamelt alles.</p>
+      <p className="text-sm text-gray-500 mb-5">Laat gasten via één link/QR hun foto&apos;s en filmpjes uploaden — zonder account. Iedere gast ziet alleen de eigen uploads; jij verzamelt alles.</p>
 
       <form onSubmit={maak} className="flex gap-2 mb-6">
         <input value={nieuw} onChange={e => setNieuw(e.target.value)} placeholder="Naam van het feestje (bijv. Verjaardag Anna)" className="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm" />
