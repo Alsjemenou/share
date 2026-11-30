@@ -14,6 +14,7 @@ const MENU: Item[] = [
       { label: 'Gedeeld door mij', path: '/gedeeld-door-mij', sectie: null },
     ],
   },
+  { href: '/feestjes', label: 'Feestjes', icon: '🎉' },
   {
     label: 'Beheer', icon: '🛡️', adminOnly: true, kinderen: [
       { label: 'Alle bestanden', path: '/beheer', sectie: 'bestanden' },

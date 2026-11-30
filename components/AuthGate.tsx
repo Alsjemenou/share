@@ -10,6 +10,8 @@ export type Gebruiker = {
   is_admin: number
   status: string
   mag_branding: number
+  is_gast: number
+  evenement_id: number | null
 }
 
 export type Merk = {
@@ -55,6 +57,20 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (!gebruiker) {
     return <AuthScherm setup={setup} onKlaar={herlaad} />
+  }
+
+  // Feest-gasten horen niet in de beheer-app; stuur ze terug naar hun feest-link.
+  if (gebruiker.is_gast) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <div className="w-full max-w-sm text-center">
+          <div className="text-4xl mb-2">🎉</div>
+          <h1 className="text-xl font-bold text-amber-400 mb-2">Je bent een feestgast</h1>
+          <p className="text-sm text-gray-400 mb-4">Deze pagina is niet voor gasten. Open de feest-link (of QR-code) die je hebt gekregen om je foto&apos;s te uploaden.</p>
+          <button onClick={async () => { await fetch('/api/auth/logout', { method: 'POST' }); herlaad() }} className="text-sm bg-gray-800 hover:bg-gray-700 rounded-lg px-4 py-2">Uitloggen</button>
+        </div>
+      </div>
+    )
   }
 
   const merkStyle = merk?.kleur ? ({ ['--brand']: merk.kleur } as React.CSSProperties) : undefined

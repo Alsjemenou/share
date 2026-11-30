@@ -17,6 +17,8 @@ export type Gebruiker = {
   is_admin: number
   status: string
   mag_branding: number
+  is_gast: number
+  evenement_id: number | null
 }
 
 // ── Sessiegeheim (voor cookie-ondertekening) ────────────────────────────────
@@ -97,7 +99,7 @@ export async function huidigeGebruiker(): Promise<Gebruiker | null> {
   if (!uid) return null
   const db = getDb()
   const g = db.prepare(
-    "SELECT id, gebruikersnaam, weergavenaam, email, is_admin, status, mag_branding FROM gebruiker WHERE id = ? AND status = 'actief'"
+    "SELECT id, gebruikersnaam, weergavenaam, email, is_admin, status, mag_branding, is_gast, evenement_id FROM gebruiker WHERE id = ? AND status = 'actief'"
   ).get(uid) as Gebruiker | undefined
   return g ?? null
 }
@@ -132,5 +134,5 @@ export function wisSessieCookie(res: NextResponse) {
 // Uitgenodigde accounts zonder wachtwoord tellen niet mee.
 export function aantalGebruikers(): number {
   const db = getDb()
-  return (db.prepare("SELECT COUNT(*) n FROM gebruiker WHERE status = 'actief'").get() as { n: number }).n
+  return (db.prepare("SELECT COUNT(*) n FROM gebruiker WHERE status = 'actief' AND is_gast = 0").get() as { n: number }).n
 }

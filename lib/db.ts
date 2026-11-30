@@ -100,7 +100,27 @@ function migrate(db: Database.Database) {
     if (!heeft('merk_achtergrond')) db.exec('ALTER TABLE gebruiker ADD COLUMN merk_achtergrond TEXT')
     // Extra recht: mag een eigen huisstijl instellen (door beheerder toegekend).
     if (!heeft('mag_branding')) db.exec('ALTER TABLE gebruiker ADD COLUMN mag_branding INTEGER NOT NULL DEFAULT 0')
+    // Feest-gast: een tijdelijke sessie-identiteit (geen wachtwoord) die alleen de
+    // eigen geüploade foto's ziet. evenement_id koppelt de gast aan het feestje.
+    if (!heeft('is_gast')) db.exec('ALTER TABLE gebruiker ADD COLUMN is_gast INTEGER NOT NULL DEFAULT 0')
+    if (!heeft('evenement_id')) db.exec('ALTER TABLE gebruiker ADD COLUMN evenement_id INTEGER')
   }
+
+  // ── Feestjes (gast-upload: iedere gast ziet alleen eigen foto's) ──────────────
+  // Host maakt een feestje; gasten doen mee via één gedeelde link/QR met alleen een
+  // naam (geen wachtwoord). Elke gast krijgt een eigen sessie-identiteit; de host
+  // verzamelt later alle foto's. token = publieke join-link.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS evenement (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      eigenaar_id INTEGER NOT NULL REFERENCES gebruiker(id) ON DELETE CASCADE,
+      naam TEXT NOT NULL,
+      token TEXT NOT NULL UNIQUE,
+      actief INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_evenement_eigenaar ON evenement(eigenaar_id);
+  `)
 
   // ── Bestanden ────────────────────────────────────────────────────────────────
   // Fysiek op schijf in data/bestanden/<eigenaar_id>/<opgeslagen_naam>.

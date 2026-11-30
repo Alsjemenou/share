@@ -14,7 +14,7 @@ export async function GET() {
   const gebruikers = db.prepare(`
     SELECT g.id, g.gebruikersnaam, g.weergavenaam, g.email, g.is_admin, g.status, g.mag_branding, g.created_at,
            (SELECT COUNT(*) FROM bestand b WHERE b.eigenaar_id = g.id) AS aantal_bestanden
-    FROM gebruiker g ORDER BY g.status, g.gebruikersnaam
+    FROM gebruiker g WHERE g.is_gast = 0 ORDER BY g.status, g.gebruikersnaam
   `).all()
   return NextResponse.json({ gebruikers })
 }
